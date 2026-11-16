@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Маршруты по Твери · Курсовая работа</title>
+  <link rel="stylesheet" href="/vendor/leaflet.css">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/vendor/leaflet.js" defer></script>
+  <script src="/map.js" defer></script>
+</head>
+<body>
+  <header class="page-header">
+    <h1>Маршруты по дорожной сети Твери</h1>
+  </header>
+  <main>
+    <div class="workspace">
+      <section class="map-card" aria-label="Карта Твери">
+        <div id="map"></div>
+      </section>
+      <aside class="panel settings">
+        <h2>Построить маршрут</h2>
+        <div class="points">
+          <button id="start" type="button" class="point active" aria-pressed="true">
+            <span class="pin green" aria-hidden="true">А</span>Старт
+          </button>
+          <button id="goal" type="button" class="point" aria-pressed="false">
+            <span class="pin orange" aria-hidden="true">B</span>Финиш
+          </button>
+        </div>
+        <label for="model">Стоимостная функция</label>
+        <select id="model"></select>
+        <div id="parameters" hidden>
+          <label>Задержка на светофоре, с
+            <input id="delay" type="number" min="0" max="90" value="18" step="1" required>
+          </label>
+          <label>Вес покрытия, от 0 до 1
+            <input id="surface" type="number" min="0" max="1" value="1" step="0.1" required>
+          </label>
+          <label>Задержка за поворот на 90°, с
+            <input id="turn_delay" type="number" min="0" max="60" value="8" step="1" required>
+          </label>
+          <label>Задержка при одной полосе, с/км
+            <input id="lane_delay" type="number" min="0" max="120" value="20" step="1" required>
+          </label>
+        </div>
+        <button id="calculate" type="button" class="primary" disabled>Построить и сравнить</button>
+        <p class="error" id="error" role="alert" hidden></p>
+        <section class="details" id="details" hidden>
+          <h3>Участок маршрута</h3>
+          <dl id="details-list"></dl>
+        </section>
+      </aside>
+    </div>
+
+    <section class="panel results" id="comparison" aria-labelledby="results-heading" hidden>
+      <h2 id="results-heading">Сравнение маршрутов</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Алгоритм</th><th>Длина, км</th><th>Время поездки, мин</th><th>Светофоры</th>
+                <th>Повороты</th><th>Плавность маршрута</th><th>Поиск, мс</th></tr>
+          </thead>
+          <tbody id="results"></tbody>
+        </table>
+      </div>
+    </section>
+
+  </main>
+</body>
+</html>
