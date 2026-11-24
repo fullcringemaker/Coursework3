@@ -2,7 +2,6 @@ from functools import lru_cache
 from heapq import heappop, heappush
 from math import atan2, degrees, hypot, isfinite
 from time import perf_counter
-
 from roads import TripGraph, oneway, project
 
 MODELS = {
@@ -36,7 +35,6 @@ DEFAULT_SIGNAL_DELAY = 31
 DEFAULT_TURN_DELAY = 8
 DEFAULT_LANE_DELAY = 20
 
-
 def speed(tags, direction):
     key = "maxspeed:forward" if direction == 1 else "maxspeed:backward"
     limit = tags.get(key, tags.get("maxspeed", ""))
@@ -50,7 +48,6 @@ def speed(tags, direction):
     except ValueError:
         pass
     return default, "Оценка по классу дороги" + (f" (maxspeed={limit})" if limit else "")
-
 
 def lane_count(tags, direction):
     key = "lanes:forward" if direction == 1 else "lanes:backward"
@@ -68,7 +65,6 @@ def lane_count(tags, direction):
             return 1
     return None
 
-
 def turn_angle(trip, previous, index):
     if previous < 0:
         return 0
@@ -79,7 +75,6 @@ def turn_angle(trip, previous, index):
     angle = degrees(atan2(c[1] - b[1], c[0] - b[0]) - atan2(b[1] - a[1], b[0] - a[0]))
     angle = abs((angle + 180) % 360 - 180)
     return angle if angle >= 25 else 0
-
 
 class Cost:
     def __init__(self, trip, model, delay=DEFAULT_SIGNAL_DELAY, surface_weight=1,
@@ -123,7 +118,6 @@ class Cost:
         distance = hypot(end[0] - start[0], end[1] - start[1])
         return distance if self.model == "distance" else distance * 3.6 / MAX_SPEED
 
-
 def road_shortcut(trip, cost, start_state, end_state):
     first, last = trip.position(trip.node(start_state)), trip.position(trip.node(end_state))
     length = hypot(last[0] - first[0], last[1] - first[1])
@@ -157,7 +151,6 @@ def road_shortcut(trip, cost, start_state, end_state):
                 parents[index] = state
                 heappush(queue, (candidate, index))
     return None
-
 
 def search(trip, cost, method):
     started = perf_counter()
@@ -214,7 +207,6 @@ def search(trip, cost, method):
         "expanded": len(closed), "shortcut_checks": checks, "shortcuts": accepted,
     }
 
-
 def describe(trip, cost, path):
     length = sum(trip.edge(index).length for index in path)
     seconds = lane_seconds = turn_seconds = signals = 0
@@ -256,7 +248,6 @@ def describe(trip, cost, path):
         "cost": length if cost.model == "distance" else seconds,
         "points": points, "segments": segments,
     }
-
 
 def routes(network, start, goal, model, delay=DEFAULT_SIGNAL_DELAY, surface_weight=1, methods=None, *,
            turn_delay=DEFAULT_TURN_DELAY, lane_delay=DEFAULT_LANE_DELAY):

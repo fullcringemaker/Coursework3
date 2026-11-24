@@ -4,7 +4,6 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from math import isfinite
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
-
 from roads import RoadGraph
 from routing import DEFAULT_LANE_DELAY, DEFAULT_SIGNAL_DELAY, DEFAULT_TURN_DELAY, METHODS, MODELS, routes
 
@@ -17,7 +16,6 @@ FILES = {
     "/vendor/leaflet.js": ("vendor/leaflet.js", "text/javascript"),
     "/vendor/leaflet.css": ("vendor/leaflet.css", "text/css"),
 }
-
 
 def map_data(graph):
     colors = {"motorway": "main", "trunk": "main", "primary": "main",
@@ -33,7 +31,6 @@ def map_data(graph):
         "models": {key: MODELS[key] for key in ("distance", "time", "combined")},
         "methods": METHODS,
     }
-
 
 class Handler(BaseHTTPRequestHandler):
     def send_content(self, body, mime, status=200):
@@ -76,7 +73,6 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": str(error)}, 400)
         else:
             self.send_error(404)
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Локальное приложение. Запуск: python app.py.")

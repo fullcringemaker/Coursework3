@@ -2,9 +2,9 @@ import argparse
 import gzip
 import json
 from pathlib import Path
+import osmium
+from roads import SNAPSHOT
 
-ROOT = Path(__file__).resolve().parent
-SNAPSHOT = ROOT / "data" / "tver.osm.json.gz"
 SOURCE = (
     "https://download.openstreetmap.fr/extracts/russia/"
     "central_federal_district/tver_oblast-latest.osm.pbf"
@@ -25,10 +25,7 @@ NODE_TAGS = {
     "traffic_signals:direction", "direction",
 }
 
-
 def extract(source, output, snapshot_date):
-    import osmium
-
     with osmium.io.Reader(str(source)) as reader:
         date = snapshot_date or reader.header().get("osmosis_replication_timestamp")
 
@@ -85,7 +82,6 @@ def extract(source, output, snapshot_date):
     with gzip.open(output, "wt", encoding="utf-8") as file:
         json.dump(data, file, ensure_ascii=False, separators=(",", ":"))
     print(f"{output}: {len(data['nodes'])} узлов, {len(roads)} линий дорог, {len(rules)} отношений.")
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Извлечение дорог Твери из регионального файла OSM PBF.")

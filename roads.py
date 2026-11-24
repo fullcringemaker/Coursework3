@@ -3,17 +3,15 @@ from dataclasses import dataclass
 import gzip
 import json
 from math import cos, hypot, pi
+from pathlib import Path
 
-from prepare_data import SNAPSHOT
-
+SNAPSHOT = Path(__file__).resolve().parent / "data" / "tver.osm.json.gz"
 ACCESS_KEYS = ("motorcar", "motor_vehicle", "vehicle", "access")
 ALLOWED = {"yes", "permissive", "designated", "official"}
 OPEN_BARRIERS = {"entrance", "cattle_grid", "toll_booth", "border_control"}
 
-
 def access(tags):
     return next((tags[key] for key in ACCESS_KEYS if key in tags), None)
-
 
 def oneway(tags):
     direction = next((tags[key] for key in ("oneway:motorcar", "oneway:motor_vehicle", "oneway")
@@ -23,13 +21,11 @@ def oneway(tags):
         return "yes"
     return direction
 
-
 def project(point, start, end):
     dx, dy = end[0] - start[0], end[1] - start[1]
     square = dx * dx + dy * dy
     fraction = ((point[0] - start[0]) * dx + (point[1] - start[1]) * dy) / square if square else 0
     return fraction, dx, dy
-
 
 @dataclass
 class Edge:
@@ -38,7 +34,6 @@ class Edge:
     way: int
     direction: int
     length: float
-
 
 class RoadGraph:
     def __init__(self, snapshot=SNAPSHOT):
@@ -122,7 +117,6 @@ class RoadGraph:
         if best[1] is None:
             raise ValueError("Выбери точку в пределах 150 м от автомобильной дороги.")
         return best[1], best[2]
-
 
 class TripGraph:
     def __init__(self, network, start, goal):
