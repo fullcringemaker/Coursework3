@@ -32,6 +32,7 @@ SURFACE_FACTOR = {
     "sand": 0.45, "grass": 0.45, "mud": 0.4,
 }
 EPSILON = 1e-8
+DEFAULT_SIGNAL_DELAY = 31
 DEFAULT_TURN_DELAY = 8
 DEFAULT_LANE_DELAY = 20
 
@@ -81,7 +82,7 @@ def turn_angle(trip, previous, index):
 
 
 class Cost:
-    def __init__(self, trip, model, delay=18, surface_weight=1,
+    def __init__(self, trip, model, delay=DEFAULT_SIGNAL_DELAY, surface_weight=1,
                  turn_delay=DEFAULT_TURN_DELAY, lane_delay=DEFAULT_LANE_DELAY):
         self.trip = trip
         self.model = model
@@ -257,7 +258,7 @@ def describe(trip, cost, path):
     }
 
 
-def routes(network, start, goal, model, delay=18, surface_weight=1, methods=None, *,
+def routes(network, start, goal, model, delay=DEFAULT_SIGNAL_DELAY, surface_weight=1, methods=None, *,
            turn_delay=DEFAULT_TURN_DELAY, lane_delay=DEFAULT_LANE_DELAY):
     trip = TripGraph(network, start, goal)
     cost = Cost(trip, model, delay, surface_weight, turn_delay, lane_delay)

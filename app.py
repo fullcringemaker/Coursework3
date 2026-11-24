@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from roads import RoadGraph
-from routing import DEFAULT_LANE_DELAY, DEFAULT_TURN_DELAY, METHODS, MODELS, routes
+from routing import DEFAULT_LANE_DELAY, DEFAULT_SIGNAL_DELAY, DEFAULT_TURN_DELAY, METHODS, MODELS, routes
 
 ROOT = Path(__file__).resolve().parent
 WEB = ROOT / "web"
@@ -59,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
                 start = [float(params[key][0]) for key in ("start_lat", "start_lon")]
                 goal = [float(params[key][0]) for key in ("goal_lat", "goal_lon")]
                 model = params.get("model", ["distance"])[0]
-                delay = float(params.get("delay", [18])[0])
+                delay = float(params.get("delay", [DEFAULT_SIGNAL_DELAY])[0])
                 surface = float(params.get("surface", [1])[0])
                 turn_delay = float(params.get("turn_delay", [DEFAULT_TURN_DELAY])[0])
                 lane_delay = float(params.get("lane_delay", [DEFAULT_LANE_DELAY])[0])
