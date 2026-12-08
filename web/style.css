@@ -45,11 +45,6 @@ h2 {
   letter-spacing: -.025em;
 }
 
-h3 {
-  margin: 0 0 7px;
-  font-size: 15px;
-}
-
 main {
   padding: 0 32px 32px;
 }
@@ -175,31 +170,6 @@ select, input[type="number"] {
 .error {
   margin: 10px 0 0;
   color: #912e23;
-}
-
-.details {
-  margin-top: 13px;
-  border-top: 1px solid var(--line);
-  padding-top: 11px;
-}
-
-.details dl {
-  margin: 0;
-  font-size: 12px;
-}
-
-dl {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 5px 10px;
-}
-
-dt {
-  color: var(--soft);
-}
-
-dd {
-  margin: 0;
 }
 
 .results {

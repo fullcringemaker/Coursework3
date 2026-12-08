@@ -20,15 +20,38 @@ METHODS = {
     "dijkstra": "Дейкстра",
 }
 SPEEDS = {
-    "motorway": 85, "trunk": 65, "primary": 50, "secondary": 45, "tertiary": 40,
-    "unclassified": 35, "residential": 30, "living_street": 15, "service": 15,
-    "road": 25, "track": 15,
+    "motorway": 85,
+    "trunk": 65,
+    "primary": 50,
+    "secondary": 45,
+    "tertiary": 40,
+    "unclassified": 35,
+    "residential": 30,
+    "living_street": 15,
+    "service": 15,
+    "road": 25,
+    "track": 15,
 }
 MAX_SPEED = max(SPEEDS.values())
+SPEED_LIMITS = {
+    "RU:urban": 60,
+    "RU:rural": 90,
+    "RU:motorway": 110,
+    "RU:living_street": 20,
+}
 SURFACE_FACTOR = {
-    "paving_stones": 0.85, "sett": 0.8, "compacted": 0.8, "fine_gravel": 0.75,
-    "gravel": 0.65, "unpaved": 0.65, "ground": 0.55, "dirt": 0.55, "earth": 0.55,
-    "sand": 0.45, "grass": 0.45, "mud": 0.4,
+    "paving_stones": 0.85,
+    "sett": 0.8,
+    "compacted": 0.8,
+    "fine_gravel": 0.75,
+    "gravel": 0.65,
+    "unpaved": 0.65,
+    "ground": 0.55,
+    "dirt": 0.55,
+    "earth": 0.55,
+    "sand": 0.45,
+    "grass": 0.45,
+    "mud": 0.4,
 }
 EPSILON = 1e-8
 DEFAULT_SIGNAL_DELAY = 31
@@ -36,31 +59,52 @@ DEFAULT_TURN_DELAY = 8
 DEFAULT_LANE_DELAY = 20
 
 def speed(tags, direction):
-    key = "maxspeed:forward" if direction == 1 else "maxspeed:backward"
+    if direction == 1:
+        key = "maxspeed:forward"
+    else:
+        key = "maxspeed:backward"
     limit = tags.get(key, tags.get("maxspeed", ""))
     default = SPEEDS[tags["highway"].removesuffix("_link")]
     if tags["highway"].endswith("_link"):
         default = min(default, 40)
     try:
-        maximum = float(limit.removesuffix(" mph")) * (1.609344 if limit.endswith(" mph") else 1)
+        if limit in SPEED_LIMITS:
+            maximum = SPEED_LIMITS[limit]
+        else:
+            maximum = float(limit.removesuffix(" mph"))
+            if limit.endswith(" mph"):
+                maximum *= 1.609344
         if isfinite(maximum) and maximum > 0:
-            return min(default, maximum), "Класс дороги с ограничением " + limit
+            velocity = min(default, maximum)
+            source = f"Оценка по классу дороги, не выше {maximum:g} км/ч"
+            return velocity, source
     except ValueError:
         pass
-    return default, "Оценка по классу дороги" + (f" (maxspeed={limit})" if limit else "")
+    source = "Оценка по классу дороги"
+    if limit:
+        source += f" (maxspeed={limit})"
+    return default, source
 
 def lane_count(tags, direction):
-    key = "lanes:forward" if direction == 1 else "lanes:backward"
+    if direction == 1:
+        key = "lanes:forward"
+    else:
+        key = "lanes:backward"
     value = tags.get(key, "")
     if value.isascii() and value.isdecimal() and int(value) > 0:
-        return int(value)
+        lanes = int(value)
+        return lanes
     total = tags.get("lanes", "")
     if not (total.isascii() and total.isdecimal() and int(total) > 0):
         return None
     if oneway(tags) in {"yes", "true", "1", "-1"}:
-        return int(total)
+        lanes = int(total)
+        return lanes
     if total == "2" and tags.get("lanes:both_ways", "0") == "0":
-        other = "lanes:backward" if direction == 1 else "lanes:forward"
+        if direction == 1:
+            other = "lanes:backward"
+        else:
+            other = "lanes:forward"
         if tags.get(other, "1") == "1":
             return 1
     return None
@@ -69,22 +113,32 @@ def turn_angle(trip, previous, index):
     if previous < 0:
         return 0
     before, after = trip.edge(previous), trip.edge(index)
-    if before.way == after.way and before.start != after.end:
-        return 0
-    a, b, c = (trip.position(n) for n in (before.start, before.end, after.end))
+    a = trip.position(before.start)
+    b = trip.position(before.end)
+    c = trip.position(after.end)
     angle = degrees(atan2(c[1] - b[1], c[0] - b[0]) - atan2(b[1] - a[1], b[0] - a[0]))
     angle = abs((angle + 180) % 360 - 180)
-    return angle if angle >= 25 else 0
+    if angle + EPSILON >= 25:
+        return angle
+    return 0
 
 class Cost:
     def __init__(self, trip, model, delay=DEFAULT_SIGNAL_DELAY, surface_weight=1,
                  turn_delay=DEFAULT_TURN_DELAY, lane_delay=DEFAULT_LANE_DELAY):
         self.trip = trip
         self.model = model
-        self.delay = delay if model in {"signals", "combined"} else 0
-        self.surface_weight = surface_weight if model in {"surface", "combined"} else 0
-        self.turn_delay = turn_delay if model in {"turns", "combined"} else 0
-        self.lane_delay = lane_delay if model in {"lanes", "combined"} else 0
+        self.delay = 0
+        self.surface_weight = 0
+        self.turn_delay = 0
+        self.lane_delay = 0
+        if model in {"signals", "combined"}:
+            self.delay = delay
+        if model in {"surface", "combined"}:
+            self.surface_weight = surface_weight
+        if model in {"turns", "combined"}:
+            self.turn_delay = turn_delay
+        if model in {"lanes", "combined"}:
+            self.lane_delay = lane_delay
         self.attributes = lru_cache(maxsize=None)(self._attributes)
         self.travel_time = lru_cache(maxsize=None)(self._travel_time)
         self.angle = lru_cache(maxsize=None)(lambda previous, index: turn_angle(trip, previous, index))
@@ -95,64 +149,83 @@ class Cost:
         surface = tags.get("surface", "")
         factor = SURFACE_FACTOR.get(surface, 1)
         estimated = nominal * (1 - self.surface_weight * (1 - factor))
-        return tags, estimated, source, lane_count(tags, direction)
+        lanes = lane_count(tags, direction)
+        return tags, estimated, source, lanes
 
     def _travel_time(self, index):
         edge = self.trip.edge(index)
         _, velocity, _, lanes = self.attributes(edge.way, edge.direction)
-        signal = self.delay if self.delay and self.trip.passes_signal(edge) else 0
-        lane = edge.length / 1000 * self.lane_delay if lanes == 1 else 0
-        return edge.length * 3.6 / velocity, signal, lane
+        signal = 0
+        if self.delay and self.trip.passes_signal(edge):
+            signal = self.delay
+        lane = 0
+        if lanes == 1:
+            lane = edge.length / 1000 * self.lane_delay
+        drive = edge.length * 3.6 / velocity
+        return drive, signal, lane
 
     def turn_seconds(self, previous, index):
-        return self.turn_delay * self.angle(previous, index) / 90 if self.turn_delay else 0
+        if not self.turn_delay:
+            return 0
+        angle = self.angle(previous, index)
+        seconds = self.turn_delay * angle / 90
+        return seconds
 
     def seconds(self, previous, index):
-        return sum(self.travel_time(index)) + self.turn_seconds(previous, index)
+        travel_seconds = sum(self.travel_time(index))
+        turn_seconds = self.turn_seconds(previous, index)
+        total_seconds = travel_seconds + turn_seconds
+        return total_seconds
 
     def edge_cost(self, previous, index):
-        return self.trip.edge(index).length if self.model == "distance" else self.seconds(previous, index)
+        if self.model == "distance":
+            edge = self.trip.edge(index)
+            return edge.length
+        seconds = self.seconds(previous, index)
+        return seconds
 
     def lower_bound(self, first, second):
         start, end = self.trip.position(first), self.trip.position(second)
         distance = hypot(end[0] - start[0], end[1] - start[1])
-        return distance if self.model == "distance" else distance * 3.6 / MAX_SPEED
+        if self.model == "distance":
+            return distance
+        seconds = distance * 3.6 / MAX_SPEED
+        return seconds
 
-def road_shortcut(trip, cost, start_state, end_state):
+def line_of_sight(trip, start_state, end_state):
     first, last = trip.position(trip.node(start_state)), trip.position(trip.node(end_state))
     length = hypot(last[0] - first[0], last[1] - first[1])
-    if not 0.01 < length <= 180:
+    if length < 0.001:
         return None
-    best = {start_state: 0}
     parents = {}
-    queue = [(0, start_state)]
-    while queue:
-        total, state = heappop(queue)
-        if total != best[state]:
-            continue
+    stack = [start_state]
+    while stack:
+        state = stack.pop()
         if state == end_state:
             chain = []
             while state != start_state:
                 chain.append(state)
                 state = parents[state]
-            return total, tuple(reversed(chain))
+            chain = tuple(reversed(chain))
+            return chain
         point = trip.position(trip.node(state))
         fraction, _, _ = project(point, first, last)
         for index in trip.next_edges(state):
+            if index == start_state or index in parents:
+                continue
             target = trip.position(trip.node(index))
             part, dx, dy = project(target, first, last)
             if part <= fraction + EPSILON or part > 1 + EPSILON:
                 continue
-            if abs(dx * (target[1] - first[1]) - dy * (target[0] - first[0])) > 5 * length:
+            if abs(dx * (target[1] - first[1]) - dy * (target[0] - first[0])) > 1e-6 * length:
                 continue
-            candidate = total + cost.edge_cost(state, index)
-            if candidate + EPSILON < best.get(index, float("inf")):
-                best[index] = candidate
-                parents[index] = state
-                heappush(queue, (candidate, index))
+            parents[index] = state
+            stack.append(index)
     return None
 
 def search(trip, cost, method):
+    if method == "theta" and cost.model != "distance":
+        raise ValueError("Обычный Theta* применяется только к расстоянию.")
     started = perf_counter()
     best = {-1: 0}
     parents = {}
@@ -170,10 +243,12 @@ def search(trip, cost, method):
             while state != -1:
                 state, chain = parents[state]
                 path.extend(reversed(chain))
-            return list(reversed(path)), {
+            path.reverse()
+            stats = {
                 "search_ms": (perf_counter() - started) * 1000,
                 "expanded": len(closed), "shortcut_checks": checks, "shortcuts": accepted,
             }
+            return path, stats
 
         ancestors = []
         ancestor = state
@@ -192,23 +267,35 @@ def search(trip, cost, method):
                 if floor > min(total, best.get(index, float("inf"))) + EPSILON:
                     continue
                 checks += 1
-                shortcut = road_shortcut(trip, cost, ancestor, index)
-                if shortcut is not None and best[ancestor] + shortcut[0] <= total + EPSILON:
-                    total = best[ancestor] + shortcut[0]
-                    parent, chain = ancestor, shortcut[1]
+                shortcut = line_of_sight(trip, ancestor, index)
+                if shortcut is None:
+                    continue
+                candidate = best[ancestor]
+                previous = ancestor
+                for step in shortcut:
+                    candidate += cost.edge_cost(previous, step)
+                    previous = step
+                if method == "theta" or candidate <= total + EPSILON:
+                    total = candidate
+                    parent, chain = ancestor, shortcut
             if total + EPSILON < best.get(index, float("inf")):
                 best[index] = total
                 parents[index] = parent, chain
                 accepted += parent != state
-                heuristic = cost.lower_bound(trip.node(index), trip.goal) if depth else 0
+                heuristic = 0
+                if depth:
+                    heuristic = cost.lower_bound(trip.node(index), trip.goal)
                 heappush(queue, (total + heuristic, total, index))
-    return None, {
+    stats = {
         "search_ms": (perf_counter() - started) * 1000,
         "expanded": len(closed), "shortcut_checks": checks, "shortcuts": accepted,
     }
+    return None, stats
 
 def describe(trip, cost, path):
-    length = sum(trip.edge(index).length for index in path)
+    length = 0
+    for index in path:
+        length += trip.edge(index).length
     seconds = lane_seconds = turn_seconds = signals = 0
     points = [trip.point(trip.start)]
     maneuvers, segments = [], []
@@ -237,23 +324,34 @@ def describe(trip, cost, path):
         previous = index
     if trip.node(previous) != trip.goal:
         raise RuntimeError("Восстановленный маршрут не заканчивается в цели.")
-    complexity = sum(m["angle"] / 90 for m in maneuvers) / max(1, length / 1000)
-    return {
+    equivalent_turns = 0
+    angle_sum = 0
+    for maneuver in maneuvers:
+        equivalent_turns += maneuver["angle"] / 90
+        angle_sum += maneuver["angle"]
+    complexity = equivalent_turns / max(1, length / 1000)
+    score = 100 / (1 + complexity)
+    if cost.model == "distance":
+        path_cost = length
+    else:
+        path_cost = seconds
+    result = {
         "length_m": length, "time_s": seconds, "turns": len(maneuvers),
         "turn_delay_s": turn_seconds, "lane_delay_s": lane_seconds,
-        "angle_sum": sum(m["angle"] for m in maneuvers),
-        "score": 100 / (1 + complexity), "maneuvers": maneuvers,
+        "angle_sum": angle_sum,
+        "score": score, "maneuvers": maneuvers,
         "maneuver_complexity": complexity,
         "signals": signals,
-        "cost": length if cost.model == "distance" else seconds,
+        "cost": path_cost,
         "points": points, "segments": segments,
     }
+    return result
 
 def routes(network, start, goal, model, delay=DEFAULT_SIGNAL_DELAY, surface_weight=1, methods=None, *,
            turn_delay=DEFAULT_TURN_DELAY, lane_delay=DEFAULT_LANE_DELAY):
     trip = TripGraph(network, start, goal)
     cost = Cost(trip, model, delay, surface_weight, turn_delay, lane_delay)
-    common_cost = Cost(trip, "combined", turn_delay=0, lane_delay=0)
+    common_cost = Cost(trip, "combined", delay, surface_weight, turn_delay, lane_delay)
     results = []
     for method in methods or METHODS:
         if method == "theta" and model != "distance":
@@ -262,14 +360,29 @@ def routes(network, start, goal, model, delay=DEFAULT_SIGNAL_DELAY, surface_weig
         result = {"method": method, **stats, "found": path is not None}
         if path is not None:
             result.update(describe(trip, cost, path))
-            result["common_time_s"] = sum(common_cost.seconds(previous, index)
-                                          for previous, index in zip([-1, *path], path))
+            common_time = 0
+            previous = -1
+            for index in path:
+                common_time += common_cost.seconds(previous, index)
+                previous = index
+            result["common_time_s"] = common_time
         results.append(result)
-    reference = next((r for r in results if r["method"] == "dijkstra" and r["found"]), None)
+    reference = None
+    for row in results:
+        if row["method"] == "dijkstra" and row["found"]:
+            reference = row
+            break
     if reference:
         for row in results:
             if row["found"]:
                 gap = row["cost"] - reference["cost"]
-                row["gap_pct"] = gap * 100 / reference["cost"] if reference["cost"] else 0
+                row["gap_pct"] = 0
+                if reference["cost"]:
+                    row["gap_pct"] = gap * 100 / reference["cost"]
                 row["optimal"] = abs(gap) < 1e-5
-    return {"start": trip.point(trip.start), "goal": trip.point(trip.goal), "routes": results}
+    result = {
+        "start": trip.point(trip.start),
+        "goal": trip.point(trip.goal),
+        "routes": results,
+    }
+    return result

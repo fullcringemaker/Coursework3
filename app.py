@@ -24,13 +24,19 @@ def map_data(graph):
     for way, first, second in graph.segments:
         tags = graph.roads[way][1]
         kind = tags["highway"].removesuffix("_link")
-        points = [graph.nodes[node][1::-1] for node in (first, second)]
+        points = []
+        for node in (first, second):
+            points.append(graph.nodes[node][1::-1])
         layers[colors.get(kind, "small")].append(points)
-    return {
+    models = {}
+    for key in ("distance", "time", "combined"):
+        models[key] = MODELS[key]
+    data = {
         "bounds": graph.data["bounds"], "water": graph.data["water"], "layers": layers,
-        "models": {key: MODELS[key] for key in ("distance", "time", "combined")},
+        "models": models,
         "methods": METHODS,
     }
+    return data
 
 class Handler(BaseHTTPRequestHandler):
     def send_content(self, body, mime, status=200):
@@ -53,8 +59,12 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/api/routes":
             try:
                 params = parse_qs(url.query)
-                start = [float(params[key][0]) for key in ("start_lat", "start_lon")]
-                goal = [float(params[key][0]) for key in ("goal_lat", "goal_lon")]
+                start = []
+                for key in ("start_lat", "start_lon"):
+                    start.append(float(params[key][0]))
+                goal = []
+                for key in ("goal_lat", "goal_lon"):
+                    goal.append(float(params[key][0]))
                 model = params.get("model", ["distance"])[0]
                 delay = float(params.get("delay", [DEFAULT_SIGNAL_DELAY])[0])
                 surface = float(params.get("surface", [1])[0])

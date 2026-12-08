@@ -10,6 +10,7 @@ map.attributionControl.addAttribution('<a href="https://www.openstreetmap.org/co
 const markers = {};
 const lines = L.layerGroup().addTo(map);
 const turnMarkers = L.layerGroup().addTo(map);
+const turnRenderer = L.svg({pane: "markerPane"});
 const points = {};
 const parameters = byId("parameters");
 const correctionInputs = [...parameters.querySelectorAll("input")];
@@ -31,11 +32,20 @@ function setPoint(key, point) {
   if (markers[key]) {
     markers[key].setLatLng(point);
   } else {
+    let html;
+    let title;
+    if (key === "start") {
+      html = '<span class="pin map-pin green">А</span>';
+      title = "Старт";
+    } else {
+      html = '<span class="pin map-pin orange">B</span>';
+      title = "Финиш";
+    }
     const icon = L.divIcon({
       className: "", iconSize: [28, 28], iconAnchor: [14, 14],
-      html: key === "start" ? '<span class="pin map-pin green">А</span>' : '<span class="pin map-pin orange">B</span>',
+      html,
     });
-    markers[key] = L.marker(point, {draggable: true, icon, title: key === "start" ? "Старт" : "Финиш"}).addTo(map);
+    markers[key] = L.marker(point, {draggable: true, icon, title}).addTo(map);
     markers[key].on("dragend", event => {
       const location = event.target.getLatLng();
       setPoint(key, [location.lat, location.lng]);
@@ -48,7 +58,6 @@ function setPoint(key, point) {
 function resetResults() {
   lines.clearLayers();
   clearTurns();
-  byId("details").hidden = true;
   byId("comparison").hidden = true;
   byId("error").hidden = true;
 }
@@ -69,7 +78,7 @@ function toggleTurns(route, button) {
   for (const turn of route.maneuvers) {
     L.circleMarker(turn.point, {
       radius: 6, color: "#fff", weight: 2, fillColor: "#a8482a", fillOpacity: 1,
-      pane: "markerPane", interactive: false,
+      renderer: turnRenderer, interactive: false,
     }).bindTooltip(format(turn.angle) + "°", {permanent: true, direction: "top"})
       .addTo(turnMarkers);
   }
@@ -82,43 +91,6 @@ function showError(message) {
 
 function showParameters() {
   parameters.hidden = byId("model").value !== "combined";
-}
-
-function pair(list, label, value) {
-  const term = document.createElement("dt");
-  const description = document.createElement("dd");
-  term.textContent = label;
-  description.textContent = value;
-  list.append(term, description);
-}
-
-function inspectSegment(route, latlng) {
-  const click = map.latLngToLayerPoint(latlng);
-  let nearest = Infinity;
-  let segment;
-  route.segments.forEach((row, index) => {
-    const first = map.latLngToLayerPoint(route.points[index]);
-    const second = map.latLngToLayerPoint(route.points[index + 1]);
-    const distance = L.LineUtil.pointToSegmentDistance(click, first, second);
-    if (distance < nearest) {
-      nearest = distance;
-      segment = row;
-    }
-  });
-  if (!segment) return;
-  const list = byId("details-list");
-  list.replaceChildren();
-  pair(list, "Улица", segment.name);
-  pair(list, "Класс дороги", segment.highway);
-  pair(list, "Длина", format(segment.length_m) + " м");
-  pair(list, "Скорость", format(segment.speed_kmh) + " км/ч");
-  pair(list, "Источник", segment.speed_source);
-  pair(list, "Покрытие", segment.surface);
-  pair(list, "Полос в этом направлении", segment.lanes ?? "нет данных");
-  pair(list, "Задержка на светофоре", format(segment.signal_delay_s) + " с");
-  if (segment.turn_delay_s) pair(list, "Задержка при повороте", format(segment.turn_delay_s) + " с");
-  if (segment.lane_delay_s) pair(list, "Задержка за полосность", format(segment.lane_delay_s, 2) + " с");
-  byId("details").hidden = false;
 }
 
 function showResults(data) {
@@ -150,7 +122,12 @@ function showResults(data) {
     if (route.found && route.optimal === false) {
       const gap = document.createElement("small");
       gap.className = "route-gap";
-      const percent = Math.abs(route.gap_pct) < 0.001 ? "менее 0,001%" : format(route.gap_pct, 3) + "%";
+      let percent;
+      if (Math.abs(route.gap_pct) < 0.001) {
+        percent = "менее 0,001%";
+      } else {
+        percent = format(route.gap_pct, 3) + "%";
+      }
       gap.textContent = "Отклонение от Дейкстры: " + percent;
       title.append(gap);
     }
@@ -160,12 +137,15 @@ function showResults(data) {
       message.textContent = "Маршрут недоступен";
       return;
     }
+    let dashArray = null;
+    if (index !== 0) {
+      dashArray = "9 " + (index * 5);
+    }
     const line = L.polyline(route.points, {
       color: colors[route.method], weight: 9 - index * 1.6,
-      dashArray: index === 0 ? null : "9 " + (index * 5),
+      dashArray,
       bubblingMouseEvents: false,
     }).addTo(lines);
-    line.on("click", event => inspectSegment(route, event.latlng));
     for (const value of [format(route.length_m / 1000, 3), format(route.time_s / 60), route.signals, route.turns]) {
       row.insertCell().textContent = value;
     }
@@ -198,7 +178,10 @@ function showResults(data) {
 
 async function calculate() {
   if (busy) return;
-  const activeInputs = parameters.hidden ? [] : correctionInputs;
+  let activeInputs = [];
+  if (!parameters.hidden) {
+    activeInputs = correctionInputs;
+  }
   if (activeInputs.some(input => !input.reportValidity())) return;
   busy = true;
   byId("calculate").disabled = true;

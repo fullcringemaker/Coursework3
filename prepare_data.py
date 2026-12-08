@@ -36,7 +36,11 @@ def extract(source, output, snapshot_date):
         def node(self, node):
             lat, lon = node.location.lat, node.location.lon
             if south <= lat <= north and west <= lon <= east:
-                nodes[node.id] = [lat, lon, {k: v for k, v in node.tags if k in NODE_TAGS}]
+                tags = {}
+                for key, value in node.tags:
+                    if key in NODE_TAGS:
+                        tags[key] = value
+                nodes[node.id] = [lat, lon, tags]
 
         def way(self, way):
             kind = way.tags.get("highway", "")
@@ -44,38 +48,69 @@ def extract(source, output, snapshot_date):
             water_area = way.tags.get("natural") == "water"
             if kind.removesuffix("_link") not in ROAD_TYPES and not river and not water_area:
                 return
-            refs = [n.ref for n in way.nodes]
-            if not any(ref in nodes for ref in refs):
+            refs = []
+            has_nodes = False
+            for node in way.nodes:
+                refs.append(node.ref)
+                if node.ref in nodes:
+                    has_nodes = True
+            if not has_nodes:
                 return
             if kind.removesuffix("_link") in ROAD_TYPES:
-                tags = {k: v for k, v in way.tags if k in WAY_TAGS}
+                tags = {}
+                for key, value in way.tags:
+                    if key in WAY_TAGS:
+                        tags[key] = value
                 roads[way.id] = [refs, tags]
-            elif water_area and refs[0] == refs[-1] and all(ref in nodes for ref in refs):
-                water.append(["area", [nodes[ref][:2] for ref in refs]])
-            elif river:
-                section = []
-                for ref in refs + [None]:
-                    if ref in nodes:
-                        section.append(nodes[ref][:2])
-                    else:
-                        if len(section) >= 2:
-                            water.append(["river", section])
-                        section = []
+            else:
+                closed_water = False
+                if water_area and refs[0] == refs[-1]:
+                    closed_water = True
+                    for ref in refs:
+                        if ref not in nodes:
+                            closed_water = False
+                            break
+                if closed_water:
+                    points = []
+                    for ref in refs:
+                        points.append(nodes[ref][:2])
+                    water.append(["area", points])
+                elif river:
+                    section = []
+                    for ref in refs + [None]:
+                        if ref in nodes:
+                            section.append(nodes[ref][:2])
+                        else:
+                            if len(section) >= 2:
+                                water.append(["river", section])
+                            section = []
 
         def relation(self, relation):
             tags = dict(relation.tags)
             if tags.get("type") != "restriction":
                 return
-            members = [[m.type, m.ref, m.role] for m in relation.members]
-            if any(kind == "w" and ref in roads for kind, ref, _ in members):
+            members = []
+            has_roads = False
+            for member in relation.members:
+                members.append([member.type, member.ref, member.role])
+                if member.type == "w" and member.ref in roads:
+                    has_roads = True
+            if has_roads:
                 rules.append([relation.id, members, tags])
 
     TverExtract().apply_file(str(source))
-    used = {ref for refs, _ in roads.values() for ref in refs}
+    used = set()
+    for refs, _ in roads.values():
+        for ref in refs:
+            used.add(ref)
+    road_nodes = {}
+    for ref, row in nodes.items():
+        if ref in used:
+            road_nodes[ref] = row
     data = {
         "city": "Тверь", "bounds": BOUNDS, "source": SOURCE,
         "date": date or "не указана в заголовке PBF",
-        "nodes": {ref: row for ref, row in nodes.items() if ref in used},
+        "nodes": road_nodes,
         "roads": roads, "restrictions": rules, "water": water,
     }
     output.parent.mkdir(parents=True, exist_ok=True)
