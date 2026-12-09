@@ -1,5 +1,6 @@
 const byId = id => document.getElementById(id);
-const format = (value, digits = 1) => Number(value).toLocaleString("ru-RU", {
+const format = (value, digits = 1, minimumDigits = 0) => Number(value).toLocaleString("ru-RU", {
+  minimumFractionDigits: minimumDigits,
   maximumFractionDigits: digits,
 });
 const colors = {theta: "#08735d", theta_cost: "#155ac8", theta_two: "#9b36a3", dijkstra: "#a64e2a"};
@@ -146,11 +147,11 @@ function showResults(data) {
       dashArray,
       bubblingMouseEvents: false,
     }).addTo(lines);
-    for (const value of [format(route.length_m / 1000, 3), format(route.time_s / 60), route.signals, route.turns]) {
+    for (const value of [format(route.length_m / 1000, 3), format(route.time_s, 2, 2), route.signals, route.turns]) {
       row.insertCell().textContent = value;
     }
     const score = row.insertCell();
-    score.textContent = format(route.score);
+    score.textContent = format(route.score, 2, 2);
     let scoreButton;
     if (route.maneuvers.length) {
       scoreButton = document.createElement("button");
@@ -172,7 +173,7 @@ function showResults(data) {
       }
       if (scoreButton) scoreButton.disabled = !check.checked;
     });
-    row.insertCell().textContent = format(route.search_ms);
+    row.insertCell().textContent = format(route.search_ms, 2, 2);
   });
 }
 
