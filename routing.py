@@ -55,8 +55,8 @@ SURFACE_FACTOR = {
 }
 EPSILON = 1e-8
 DEFAULT_SIGNAL_DELAY = 31
-DEFAULT_TURN_DELAY = 8
-DEFAULT_LANE_DELAY = 20
+DEFAULT_TURN_DELAY = 9
+DEFAULT_LANE_DELAY = 12
 
 def speed(tags, direction):
     if direction == 1:
@@ -139,11 +139,11 @@ class Cost:
             self.turn_delay = turn_delay
         if model in {"lanes", "combined"}:
             self.lane_delay = lane_delay
-        self.attributes = lru_cache(maxsize=None)(self._attributes)
-        self.travel_time = lru_cache(maxsize=None)(self._travel_time)
+        self.attributes = lru_cache(maxsize=None)(self.road_attributes)
+        self.travel_time = lru_cache(maxsize=None)(self.calculate_travel_time)
         self.angle = lru_cache(maxsize=None)(lambda previous, index: turn_angle(trip, previous, index))
 
-    def _attributes(self, way, direction):
+    def road_attributes(self, way, direction):
         tags = self.trip.network.roads[way][1]
         nominal, source = speed(tags, direction)
         surface = tags.get("surface", "")
@@ -152,7 +152,7 @@ class Cost:
         lanes = lane_count(tags, direction)
         return tags, estimated, source, lanes
 
-    def _travel_time(self, index):
+    def calculate_travel_time(self, index):
         edge = self.trip.edge(index)
         _, velocity, _, lanes = self.attributes(edge.way, edge.direction)
         signal = 0

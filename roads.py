@@ -72,8 +72,8 @@ class RoadGraph:
                     self.signals[ref] = 0
         self.restrictions = defaultdict(list)
         self.unused_rules = 0
-        self._build()
-        self._load_restrictions()
+        self.build()
+        self.load_restrictions()
 
     def xy(self, point):
         lat, lon = point[:2]
@@ -83,7 +83,7 @@ class RoadGraph:
         y = (lat - south) * metres
         return x, y
 
-    def _build(self):
+    def build(self):
         for way, (refs, tags) in self.roads.items():
             if access(tags) not in ALLOWED | {None} or tags["highway"] == "track" and access(tags) is None:
                 continue
@@ -100,17 +100,17 @@ class RoadGraph:
                     continue
                 key = (way, min(first, second), max(first, second))
                 if direction != "-1":
-                    self._add_edge(key, Edge(first, second, way, 1, length))
+                    self.add_edge(key, Edge(first, second, way, 1, length))
                 if direction not in {"yes", "true", "1"}:
-                    self._add_edge(key, Edge(second, first, way, -1, length))
+                    self.add_edge(key, Edge(second, first, way, -1, length))
 
-    def _add_edge(self, key, edge):
+    def add_edge(self, key, edge):
         number = len(self.edges)
         self.segments[key].append(number)
         self.outgoing[edge.start].append(number)
         self.edges.append(edge)
 
-    def _load_restrictions(self):
+    def load_restrictions(self):
         ways = set()
         for edge in self.edges:
             ways.add(edge.way)
@@ -260,7 +260,7 @@ class TripGraph:
                 rules = self.network.restrictions.get((node, incoming.way), ())
                 allowed = True
                 for kind, targets in rules:
-                    if not self._allowed(kind, targets, incoming, outgoing):
+                    if not self.allowed(kind, targets, incoming, outgoing):
                         allowed = False
                         break
                 if not allowed:
@@ -268,7 +268,7 @@ class TripGraph:
             yield index
 
     @staticmethod
-    def _allowed(kind, targets, incoming, outgoing):
+    def allowed(kind, targets, incoming, outgoing):
         match = outgoing.way in targets
         if kind == "no_u_turn" and outgoing.way == incoming.way:
             match = match and outgoing.direction != incoming.direction
